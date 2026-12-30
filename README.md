@@ -1,8 +1,12 @@
 # CI Speed Check
 
-A GitHub Action that reads your workflow files and reports, by file, line and job, what makes your CI slower than it needs to be. Optional Pro mode adds a measured report from your repository's run history.
+A GitHub Action that reads your workflow files and reports, by file, line and job, what makes your CI slower than it needs to be.
 
-The free checks run entirely on the runner. Nothing is uploaded.
+The free checks work without a key and run entirely on the runner. They send nothing to Weio. GitHub receives the job summary and the annotations, as with any action.
+
+The optional Pro run-history report is switched off. Weio has stopped selling keys for it, and the weio.ai address it needs no longer accepts its request.
+
+The `v1` release still ends its job summary with a line that offers a key. Ignore that line: the page it links to is gone.
 
 ## Quick start
 
@@ -44,7 +48,7 @@ This example passes its own slowness and hygiene checks. Like any third-party ac
 | `path` | `.github/workflows` | Folder (searched recursively) or single file with the workflow files to check, relative to the workspace. Must be inside the workspace. |
 | `fail-on` | `none` | `none`, `defect` or `any`. The action exits 1 only when the static findings meet this threshold: `defect` fails on any defect, `any` on any finding (including observations). Problems with Pro never fail the job. |
 | `annotate` | `true` | Set to `false` to skip the annotations (summary, outputs and report are still produced). |
-| `api-key` | none | Weio API key (`wk_...`) that enables Pro. Pass it as a secret. |
+| `api-key` | none | For the Pro report, which is switched off. Leave it empty. |
 | `github-token` | `${{ github.token }}` | Used only to read this repository's Actions run history from the GitHub API in Pro mode. Needs `permissions: actions: read`. |
 | `repository` | `${{ github.repository }}` | Repository whose run history Pro reads, as `owner/name`. |
 | `history-runs` | `100` | Pro: how many of the most recent runs to analyse (1 to 300). |
@@ -99,7 +103,7 @@ uses: owner/action@<full 40-character commit SHA>   # v2
 
 ### Where this differs from the web check
 
-Three deliberate differences, each covered by a test that compares this implementation with the original engine:
+Weio's web check is no longer online. This action differs from it in three deliberate ways, each covered by a test that compares this implementation with the original engine:
 
 1. A setup step whose cache input is explicitly `false` (`cache: false`, `bundler-cache: false`) is not flagged. That is a decision, not an oversight.
 2. `actions/setup-go` at major ref `v4` or later is not flagged, because it caches by default from `v4`.
@@ -111,60 +115,25 @@ Refs that are not version tags (commit SHAs, branches) are judged as before, sin
 
 A clean result means these five rules found nothing in these files. It does not mean your CI is fast.
 
-- How long your builds and tests take. It reads configuration, not runs. Pro measures real runs.
+- How long your builds and tests take. It reads configuration, not runs.
 - Runner size, flaky tests, cache hit rates, or whether a cache key is any good.
 - The inside of reusable workflows and composite actions: only the workflow files under `path` are read.
 - Whether a job-level reusable workflow reference (`uses:` on a job) is pinned. Only step-level actions are checked.
 - Whether your triggers suit your team. A missing concurrency group is a defect for CI, not for a deploy that must finish.
 - One known quirk, kept so results match the original engine: a `docker://image@sha256:...` step reference is reported as an unpinned action even though a digest is a pin.
 
-## Pro: run-history report
+## Pro: run-history report (switched off)
 
-Pro adds measured numbers from your repository's real run history, in minutes only. It never shows a dollar figure.
+Pro read your repository's recent workflow runs from GitHub and reported measured minutes: superseded runs, slowest jobs and steps, queue time and failed runs. It needed a Weio API key and used one credit per report.
 
-The report contains:
+Weio no longer sells keys, and the weio.ai address where Pro used its credit refuses the request (HTTP 405, tested on December 30, 2026). If your workflow still passes an `api-key`, the action prints a warning, skips Pro and carries on with the free checks. A problem with Pro never fails your job.
 
-- **Totals**: runs analysed, completed runs, runner minutes (each job's duration rounded up to a whole minute, the way GitHub bills private repositories) and wall-clock minutes.
-- **Superseded runs**: runs that were still running after a newer run of the same workflow, branch and event had started, and the runner minutes they spent after that point, with a per-workflow top 5. Runs already cancelled (concurrency doing its job) are counted separately.
-- **Slowest jobs**: runs, median, p90 and total minutes per job, top 10.
-- **Slowest steps**: total time per step, top 10.
-- **Queue time**: median and p90 wait from job creation to a runner starting it, per runner label set, flagged when p90 is over 2 minutes.
-- **Failures and re-runs**: failure rate and minutes spent on failed runs per workflow, and how many runs were re-run.
-- **How it was measured**: the sample window, what was and was not counted, and whether the report is partial (the action stops early if the GitHub API rate limit runs low).
-
-To use it, give the job `permissions: actions: read` and pass a key:
-
-```yaml
-name: CI speed check (weekly)
-on:
-  schedule:
-    - cron: '0 6 * * 1'
-  workflow_dispatch:
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-permissions:
-  contents: read
-  actions: read
-jobs:
-  ci-speed-check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: weioai/ci-speed-check@v1
-        with:
-          api-key: ${{ secrets.WEIO_API_KEY }}
-```
-
-One Pro run uses one credit, so run it on a schedule or by hand rather than on every pull request.
-
-**When a credit is used.** After GitHub has granted access to the run list and before any job data is read. If GitHub denies access, or the window holds no runs, no credit is used. If Weio cannot use a credit (invalid key, no credits left, expired key, rate limit, or Weio is unreachable), the action skips Pro, and carries on with the free checks. A problem with Pro never fails your job.
+To tidy up, remove `api-key` from your workflow, and `actions: read` if nothing else in the job needs it.
 
 ## Privacy
 
-- **Free mode**: the action reads the workflow files in your workspace and makes no network requests. Nothing leaves the runner.
-- **Pro mode**: your run history is read from the GitHub API with your `github-token` and stays on the runner (it ends up in the job summary and the JSON report). The only request to weio.ai carries the API key and the `owner/repo` string, to debit one credit (plus the usual HTTP metadata, such as the runner's IP address and the action's user-agent). No workflow content, run data, logs or GitHub token are sent to Weio.
+- **Free mode**: the action reads the workflow files in your workspace and makes no network requests. Nothing goes to Weio.
+- **If you still pass an `api-key`**: the action reads the first page of your run list from the GitHub API with your `github-token`, then sends one request to weio.ai, which is refused. That request carries the API key and the `owner/repo` string (plus the usual HTTP metadata, such as the runner's IP address and the action's user-agent). No workflow content, run data, logs or GitHub token are sent to Weio.
 - The GitHub token is only ever sent to the GitHub API address the runner provides (`GITHUB_API_URL`).
 - The API key is masked in logs the moment the action starts and is never written to the summary, report or outputs.
 - No telemetry, no analytics, no other network calls.

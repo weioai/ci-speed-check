@@ -1,5 +1,5 @@
 name: CI Speed Check
-description: Flags slow, wasteful CI workflow settings on every run. Optional run-history report.
+description: Flags slow, wasteful CI workflow settings on every run.
 author: Weio, Inc.
 branding:
   icon: zap
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: 'true'
   api-key:
-    description: "Optional Weio API key (wk_...). Enables the Pro run-history report and uses one credit per run. Pass it as a secret."
+    description: "For the Pro run-history report, which is switched off. Leave it empty."
     required: false
     default: ''
   github-token:
