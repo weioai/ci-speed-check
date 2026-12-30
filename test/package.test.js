@@ -121,14 +121,9 @@ test("README quick start passes our own slowness and hygiene checks; only the ac
   assert.match(readme, /moving tag, so the security check reports it too/);
 });
 
-test("README Pro example passes the slowness and hygiene checks and grants actions: read", () => {
-  const blocks = [...readme.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
-  const pro = blocks.find((b) => b.includes("api-key: ${{ secrets.WEIO_API_KEY }}"));
-  const doc = yaml.load(pro);
-  assert.equal(doc.permissions.actions, "read");
-  assert.equal(doc.permissions.contents, "read");
-  const found = rules.checkWorkflow("pro.yml", doc).map((f) => f.check);
-  assert.deepEqual(found, ["unpinned-third-party-action"]);
+test("README says Pro is switched off and gives no steps to set it up", () => {
+  assert.ok(readme.includes("## Pro: run-history report (switched off)"));
+  assert.ok(!readme.includes("WEIO_API_KEY"));
 });
 
 test("README states the Pro facts exactly and makes no savings claims", () => {
